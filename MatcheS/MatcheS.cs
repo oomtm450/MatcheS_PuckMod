@@ -10,26 +10,6 @@ namespace oomtm450PuckMod_MatcheS {
     /// Class containing the main code for the MatcheS patch.
     /// </summary>
     public class MatcheS : IPuckPlugin {
-        #region Constants
-        /// <summary>
-        /// Const string, version of the mod.
-        /// </summary>
-        private const string MOD_VERSION = "1.0.1";
-
-        /// <summary>
-        /// ReadOnlyCollection of string, last released versions of the mod.
-        /// </summary>
-        private static readonly ReadOnlyCollection<string> OLD_MOD_VERSIONS = new ReadOnlyCollection<string>(new List<string> {
-        });
-
-        /// <summary>
-        /// ReadOnlyCollection of string, collection of datanames to not log.
-        /// </summary>
-        private static readonly ReadOnlyCollection<string> DATA_NAMES_TO_IGNORE = new ReadOnlyCollection<string>(new List<string> {
-            "eventName",
-        });
-        #endregion
-
         #region Fields
         /// <summary>
         /// Harmony, harmony instance to patch the Puck's code.

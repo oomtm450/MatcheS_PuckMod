@@ -12,17 +12,11 @@ namespace oomtm450PuckMod_MatcheS.SystemFunc {
         }
 
         public static void AddClientChatMessage(string message) {
-            ChatMessage chatMsg = new ChatMessage {
-                SteamID = null,
-                Username = null,
-                Team = null,
-                Content = message,
-                Timestamp = Utils.GetTimestamp(),
-                IsQuickChat = false,
-                IsTeamChat = false,
-                IsSystem = true,
-            };
-            ChatManager.Instance.AddChatMessage(chatMsg);
+            ChatManager chatManager = UnityEngine.Object.FindFirstObjectByType<ChatManager>();
+            if (chatManager == null)
+                return;
+
+            chatManager.AddChatMessage(ChatMessage.CreateSystem(message));
         }
 
         public static string RemoveWhitespace(string input) {

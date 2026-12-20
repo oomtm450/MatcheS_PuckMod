@@ -40,27 +40,27 @@ namespace oomtm450PuckMod_MatcheS {
         #endregion
 
         /// <summary>
-        /// Class that patches the AddChatMessage function from UIChat.
+        /// Class that patches the AddChatMessage function from ChatManager.
+        /// Skipping the original function keeps the message out of the ChatRegistry and prevents the ChatMessageAdded event,
+        /// so a blocked message is not shown by UIChat and does not play the chat notification sound.
         /// </summary>
-        [HarmonyPatch(typeof(UIChat), nameof(UIChat.AddChatMessage))]
-        public class UIChat_AddChatMessage_Patch {
+        [HarmonyPatch(typeof(ChatManager), nameof(ChatManager.AddChatMessage))]
+        public class ChatManager_AddChatMessage_Patch {
             [HarmonyPrefix]
             [HarmonyPriority(Priority.VeryHigh)]
-            public static bool Prefix(ChatMessage chatMessage, Units units, bool filterProfanity) {
+            public static bool Prefix(ChatMessage chatMessage) {
                 try {
-                    string chatMessageSteamId = "";
-                    try {
-                        chatMessageSteamId = chatMessage.SteamID.Value.ToString();
-                    }
-                    catch {
+                    if (chatMessage == null || !chatMessage.SteamID.HasValue)
                         return true;
-                    }
 
+                    string chatMessageSteamId = chatMessage.SteamID.Value.ToString();
                     if (string.IsNullOrEmpty(chatMessageSteamId))
                         return true;
 
                     if (string.IsNullOrEmpty(_localPlayerSteamId)) {
-                        _localPlayerSteamId = PlayerManager.Instance.GetLocalPlayer().SteamId.Value.ToString();
+                        Player localPlayer = PlayerRegistry.LocalPlayer;
+                        if (localPlayer != null)
+                            _localPlayerSteamId = localPlayer.SteamId;
 
                         if (string.IsNullOrEmpty(_localPlayerSteamId))
                             return true;
@@ -69,21 +69,23 @@ namespace oomtm450PuckMod_MatcheS {
                     if (chatMessageSteamId == _localPlayerSteamId)
                         return true;
 
+                    string chatMessageContent = chatMessage.Content.ToString();
+
                     if (!_lastMessages.TryGetValue(chatMessageSteamId, out var lastChatMessage)) {
-                        _lastMessages.Add(chatMessageSteamId, new ChatMsg(chatMessage.Content.Value.ToString(), chatMessage.IsTeamChat));
+                        _lastMessages.Add(chatMessageSteamId, new ChatMsg(chatMessageContent, chatMessage.IsTeamChat));
                         return true;
                     }
 
                     if (chatMessage.IsTeamChat == lastChatMessage.IsTeamChat &&
-                        chatMessage.Content.Value.ToString() == lastChatMessage.Message &&
+                        chatMessageContent == lastChatMessage.Message &&
                         (DateTime.UtcNow - lastChatMessage.DateTime).TotalMilliseconds < ClientConfig.SpamMillisecondsThreshold) {
                         return false;
                     }
 
-                    _lastMessages.AddOrUpdate(chatMessageSteamId, new ChatMsg(chatMessage.Content.Value.ToString(), chatMessage.IsTeamChat));
+                    _lastMessages.AddOrUpdate(chatMessageSteamId, new ChatMsg(chatMessageContent, chatMessage.IsTeamChat));
                 }
                 catch (Exception ex) {
-                    Logging.LogError($"Error in {nameof(UIChat_AddChatMessage_Patch)} Prefix().\n{ex}", ClientConfig);
+                    Logging.LogError($"Error in {nameof(ChatManager_AddChatMessage_Patch)} Prefix().\n{ex}", ClientConfig);
                 }
 
                 return true;
@@ -91,26 +93,22 @@ namespace oomtm450PuckMod_MatcheS {
         }
 
         /// <summary>
-        /// Class that patches the OnGameStateChanged event from BaseGameMode.
+        /// Method called when the GameStateChanged event is triggered.
+        /// Clears the last messages when a new game is about to start.
         /// </summary>
-        [HarmonyPatch(typeof(BaseGameMode<BaseGameModeConfig>), "OnGameStateChanged")]
-        public class BaseGameMode_OnGameStateChanged_Patch {
-            [HarmonyPrefix]
-            public static bool Prefix(GameState oldGameState, GameState newGameState) {
-                try {
-                    if (oldGameState.Phase == newGameState.Phase)
-                        return true;
+        /// <param name="message">GameStateChanged, old and new game state.</param>
+        private static void OnGameStateChanged(GameStateChanged message) {
+            try {
+                if (message.OldGameState.Phase == message.NewGameState.Phase)
+                    return;
 
-                    if (newGameState.Phase != GamePhase.PreGame)
-                        return true;
+                if (message.NewGameState.Phase != GamePhase.PreGame)
+                    return;
 
-                    _lastMessages.Clear();
-                }
-                catch (Exception ex) {
-                    Logging.LogError($"Error in {nameof(BaseGameMode_OnGameStateChanged_Patch)} Prefix().\n{ex}", ClientConfig);
-                }
-
-                return true;
+                _lastMessages.Clear();
+            }
+            catch (Exception ex) {
+                Logging.LogError($"Error in {nameof(OnGameStateChanged)}.\n{ex}", ClientConfig);
             }
         }
 
@@ -123,6 +121,7 @@ namespace oomtm450PuckMod_MatcheS {
                 Logging.Log($"Enabling...", ClientConfig, true);
 
                 _harmony.PatchAll();
+                EventManager.Subscribe<GameStateChanged>(OnGameStateChanged);
 
                 Logging.Log($"Enabled.", ClientConfig, true);
 
@@ -149,6 +148,7 @@ namespace oomtm450PuckMod_MatcheS {
 
                 Logging.Log($"Disabling...", ClientConfig, true);
 
+                EventManager.Unsubscribe<GameStateChanged>(OnGameStateChanged);
                 _harmony.UnpatchSelf();
 
                 Logging.Log($"Disabled.", ClientConfig, true);
